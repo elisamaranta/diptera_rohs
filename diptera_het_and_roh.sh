@@ -1,6 +1,45 @@
 #!/bin/bash
 #SBATCH --job-name=diptera_variants
 
+# ------------------------------------------------------------
+# diptera_variants.sh
+#
+# Description:
+# This pipeline calculates genome-wide heterozygosity and identifies
+# runs of homozygosity (ROH) for multiple Diptera species.
+#
+# For each species, the script:
+#   1. Generates fixed-size genomic windows (default: 10 kb),
+#      excluding sex chromosomes (X and Y).
+#   2. Computes the number of callable sites per window from
+#      per-base coverage (mosdepth output), applying depth filters.
+#   3. Counts heterozygous variants per window from a filtered VCF.
+#   4. Calculates heterozygosity per site (het_sites / cov_sites).
+#   5. Computes genome-wide average heterozygosity.
+#   6. Runs an external ROH detection script to identify regions
+#      of reduced heterozygosity (putative ROH).
+#
+# Inputs (per species):
+#   - Filtered VCF: <species>.deepvariant.filtered.vcf.gz
+#   - Per-base coverage: <species>.per-base.bed.gz
+#   - Mosdepth summary: <species>.mosdepth.summary.txt
+#   - Reference chromosome info: ref/<ref_id>.chrom_acc_and_len.txt
+#
+# Outputs:
+#   - Genome-wide heterozygosity table:
+#       het_results/<species>_gw_het.txt
+#   - Average heterozygosity:
+#       het_results/<species>_het_average.txt
+#   - ROH calls:
+#       roh_results/<species>_runs_of_homozygosity.txt
+#
+# Notes:
+#   - Only windows with sufficient callable sites (>=6000 bp) are retained.
+#   - Maximum depth threshold is set dynamically (2x mean coverage).
+#   - ROH detection is performed using 09_roh_finder.py.
+#
+# ------------------------------------------------------------
+
 set -euo pipefail
 set -x
 
