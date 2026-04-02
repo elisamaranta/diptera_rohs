@@ -275,7 +275,7 @@ EOT
     conda activate /data/zool-barralab/magd6217/diptera_pipeline
     module load BCFtools/1.14-GCC-11.2.0
 
-    # Step 7: filter out X chromosome from vcf
+    # Step 7: filter out sex chromosomes from vcf
     if [[ ! -f "$species_out/${species}.deepvariant.filtered.vcf.gz" ]]; then
     final_vcf="$species_out/${species}.deepvariant.vcf.gz"
     vcf_noX="$species_out/${species}.noX.vcf.gz"
@@ -294,7 +294,7 @@ EOT
 
     #x_chrom=$(tail -n 1 "$species_out/ref/${ref_id}.chrom_acc_and_len.txt" | awk '{print $1}')
     #bcftools view -e "CHROM == '${x_chrom}'" "$final_vcf" -Oz -o "$vcf_noX"
-    #echo "X chromosome filtered out for $species: $x_chrom"
+    #echo "Sex chromosome filtered out for $species: $x_chrom"
 
     # Step 8: summarise VCF stats
     bcftools stats "$vcf_noX" > "$species_out/${species}.deepvariant.vcf.stats.tsv"
