@@ -1,0 +1,995 @@
+## =========================================================
+## Diptera genetic diversity analysis
+## Data import, summaries, plots, ecological traits, PGLS
+## =========================================================
+
+## ---------------------------------------------------------
+## Setup
+## ---------------------------------------------------------
+
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+library(wesanderson)
+
+## ---------------------------------------------------------
+## Read core input tables
+## ---------------------------------------------------------
+# Updated name code to match the Mulhair et al. phylogeny
+
+diptera_list <- read.csv("diptera_species_assembly_filtered.tsv", sep = "\t", header = TRUE)
+het <- read.csv("het_summary_results.tsv", sep = "\t", header = TRUE)
+roh <- read.csv("roh_summary_results.tsv", sep = "\t", header = TRUE)
+cov <- read.csv("coverage_summary.tsv", sep = "\t", header = TRUE)
+auto <- read.csv("autosomal_lengths.tsv", sep = "\t", header = TRUE)
+
+head(diptera_list)
+head(roh)
+
+## ---------------------------------------------------------
+## Initial checks and summary statistics
+## ---------------------------------------------------------
+# How many unique families?
+length(unique(diptera_list$family))
+
+head(diptera_list)
+head(roh)
+head(het)
+head(cov)
+
+summary(het$Avg_heterozygosity)
+sd(het$Avg_heterozygosity)
+
+mean_het <- mean(het$Avg_heterozygosity)
+sd_het <- sd(het$Avg_heterozygosity)
+n <- length(het$Avg_heterozygosity)
+
+se <- sd_het / sqrt(n)
+
+# 95% CI for heterozygosity
+lower <- mean_het - qt(0.975, df = n - 1) * se
+upper <- mean_het + qt(0.975, df = n - 1) * se
+
+mean_het
+c(lower, upper)
+
+## ---------------------------------------------------------
+## Merge genetic summary tables
+## ---------------------------------------------------------
+# Replace spaces with underscores in species names
+diptera_list$Species <- gsub(" ", "_", diptera_list$Species)
+
+# Join ROH and heterozygosity summaries
+diptera <- left_join(diptera_list, roh, by = "Species")
+diptera <- left_join(diptera, het, by = c("Species" = "species"))
+
+# Add autosomal length
+diptera$autosomal_length <- auto$autosomal_length[match(diptera$Species, auto$species)]
+head(diptera)
+
+# Quick check against full genome length
+plot(diptera$TotalLength ~ diptera$autosomal_length)
+dev.off()
+
+
+## ---------------------------------------------------------
+## Coverage summary
+## ---------------------------------------------------------
+# Convert coverage table from long to wide format
+cov_wide <- cov %>%
+  pivot_wider(
+    names_from = metric,
+    values_from = value
+  ) %>%
+  na.omit()
+
+head(cov_wide)
+summary(cov_wide)
+sd(cov_wide$avg_coverage)
+
+# Add coverage to main table
+diptera$avg_coverage <- cov_wide$avg_coverage[match(diptera$Species, cov_wide$species)]
+
+# Coverage vs genome length
+plot(diptera$avg_coverage ~ diptera$TotalLength)
+
+# How many species per superfamily and family?
+diptera %>% count(family, sort = TRUE)
+diptera %>% count(superfamily, sort = TRUE)
+
+## ---------------------------------------------------------
+## Core ROH metrics
+## ---------------------------------------------------------
+# Proportion of the genome inside ROHs
+diptera$FROH <- diptera$ROH_total_bp / diptera$autosomal_length
+head(diptera)
+
+mean_FROH <- mean(diptera$FROH)
+sd_FROH <- sd(diptera$FROH)
+n <- length(diptera$FROH)
+
+se <- sd_FROH / sqrt(n)
+
+# 95% CI for FROH
+lower <- mean_FROH - qt(0.975, df = n - 1) * se
+upper <- mean_FROH + qt(0.975, df = n - 1) * se
+
+mean_FROH
+c(lower, upper)
+
+# Proportion in ROHs of different sizes
+diptera$ROH_small_length_ratio <- (diptera$ROH_small_bp / diptera$autosomal_length)
+diptera$ROH_medium_length_ratio <- (diptera$ROH_medium_bp / diptera$autosomal_length)
+diptera$ROH_large_length_ratio <- (diptera$ROH_large_bp / diptera$autosomal_length)
+
+mean(diptera$ROH_small_ratio)
+mean(diptera$ROH_medium_ratio)
+mean(diptera$ROH_large_ratio)
+
+mean(diptera$ROH_small_length_ratio)
+mean(diptera$ROH_medium_length_ratio)
+mean(diptera$ROH_large_length_ratio)
+
+## ---------------------------------------------------------
+## Plot: FROH vs proportion of genome in large ROHs
+## ---------------------------------------------------------
+png("FROH_VS_LFROH.png", width = 4, height = 4, units = "in", res = 300, type = "cairo")
+
+plot(diptera$FROH ~ diptera$ROH_large_length_ratio,
+     type = "n",
+     xlab = expression(italic(F)[LROH]),
+     ylab = expression(italic(F)[ROH]))
+
+rect(0.15, 0.2, 1, 1,
+     col = adjustcolor("grey", alpha.f = 0.3),
+     border = NA)
+
+points(diptera$ROH_large_length_ratio, diptera$FROH,
+       pch = 19,
+       col = adjustcolor("grey30", alpha.f = 0.6))
+
+abline(v = 0.15, col = "red", lty = 2, lwd = 2)
+abline(h = 0.2, col = "red", lty = 2, lwd = 2)
+
+dev.off()
+
+## ---------------------------------------------------------
+## Plot: FROH vs coverage
+## ---------------------------------------------------------
+plot(diptera$avg_coverage, diptera$FROH,
+     xlab = "Average coverage",
+     ylab = "FROH",
+     pch = 16)
+
+abline(lm(FROH ~ avg_coverage, data = diptera), col = "red", lwd = 2)
+
+# Test correlation
+m1 <- lm(FROH ~ avg_coverage, data = diptera)
+summary(m1)  # not significant
+
+## ---------------------------------------------------------
+## Plot: heterozygosity vs coverage
+## ---------------------------------------------------------
+diptera_by_cov <- diptera[order(diptera$avg_coverage), ]
+diptera_trim <- diptera_by_cov[-nrow(diptera_by_cov), ]
+
+plot(diptera_trim$avg_coverage, diptera_trim$Avg_heterozygosity,
+     xlab = "Average coverage",
+     ylab = "Genome-wide heterozygosity",
+     pch = 16)
+
+model <- lm(Avg_heterozygosity ~ avg_coverage, data = diptera_trim)
+abline(model, col = "red", lwd = 2)
+
+summary(model)
+
+plot(diptera$avg_coverage, diptera$Avg_heterozygosity,
+     xlab = "Average coverage",
+     ylab = "Genome-wide heterozygosity",
+     pch = 16)
+
+abline(lm(Avg_heterozygosity ~ avg_coverage, data = diptera), col = "red", lwd = 2)
+
+# Test correlation
+m1 <- lm(Avg_heterozygosity ~ avg_coverage, data = diptera)
+summary(m1)
+
+dev.off()
+# write.csv(diptera, "Final_species_dataset_with_FROH.csv")
+
+## ---------------------------------------------------------
+## ROH size composition
+## ---------------------------------------------------------
+# Divide ROH lengths by total autosomal length
+roh_sizes$ROH_small_length_ratio <- (roh_sizes$ROH_small_bp / roh_sizes$) * 100
+roh_sizes$ROH_medium_length_ratio <- (roh_sizes$ROH_medium_bp / roh_sizes$TotalLength) * 100
+roh_sizes$ROH_large_length_ratio <- (roh_sizes$ROH_large_bp / roh_sizes$TotalLength) * 100
+
+# Subset just the length-ratio columns
+roh_sizes <- as.data.frame(roh_sizes[, c(1, 7, 8, 9)])
+head(roh_sizes)
+
+# Order by ratio of medium/large ROHs
+roh_sizes_ordered <- roh_sizes %>%
+  arrange(desc(ROH_medium_length_ratio)) %>%
+  mutate(Species = factor(Species, levels = Species))
+
+roh_sizes_ordered <- roh_sizes_ordered %>%
+  arrange(desc(ROH_large_length_ratio)) %>%
+  mutate(Species = factor(Species, levels = Species))
+
+roh_sizes_long <- roh_sizes_ordered %>%
+  pivot_longer(
+    cols = starts_with("ROH_"),
+    names_to = "SizeCategory",
+    values_to = "Ratio"
+  ) %>%
+  mutate(SizeCategory = gsub("ROH_|_ratio", "", SizeCategory))
+
+roh_sizes_long <- roh_sizes_ordered %>%
+  pivot_longer(
+    cols = starts_with("ROH_"),
+    names_to = "SizeCategory",
+    values_to = "Ratio"
+  ) %>%
+  mutate(SizeCategory = gsub("ROH_|_length_ratio", "", SizeCategory))
+
+head(roh_sizes_long)
+
+# Plot ROH size distribution
+ggplot(data = roh_sizes_long, aes(y = Species, x = Ratio, fill = SizeCategory)) +
+  geom_bar(stat = "identity") +
+  theme_bw() +
+  labs(y = "Species", x = "Percentage of genome in ROH", fill = "ROH size") +
+  theme(
+    axis.text.x = element_text(angle = 0, hjust = 0),
+    axis.text.y = element_text(size = 6),
+    legend.position = "bottom"
+  ) +
+  scale_fill_manual(values = wes_palette("FantasticFox1", n = 3))
+
+## =========================================================
+## Life history traits
+## =========================================================
+setwd("C:/Users/USER/OneDrive - CACTUS/Documents/OneDrive/NERC DTP/First year/2.Genetic diversity analysis/Syrphidae/")
+
+ecol <- read.csv("Species_life_history.csv", fileEncoding = "UTF-8-BOM")
+
+# Clean up and add NAs
+ecol[ecol == "" | ecol == " "] <- NA
+
+head(ecol)
+
+# Replace spaces with underscores
+ecol$Species <- gsub(" ", "_", ecol$Species)
+
+## ---------------------------------------------------------
+## Collapse categories into fewer levels
+## ---------------------------------------------------------
+print(unique(ecol$Abundance..NatureSpot.UK.status.))
+
+# Abundance becomes a score, with 1 being most common and 4 being most rare
+ecol$Abundance <- dplyr::case_when(
+  ecol$Abundance..NatureSpot.UK.status. %in% c("Common", "Fairly common", "Fairly frequent", "Frequent") ~ "1",
+  ecol$Abundance..NatureSpot.UK.status. %in% c("Locally common", "Locally frequent") ~ "2",
+  ecol$Abundance..NatureSpot.UK.status. %in% c("Uncommon", "Fairly scarce") ~ "3",
+  ecol$Abundance..NatureSpot.UK.status. %in% c("Rare", "Scarce") ~ "4",
+  TRUE ~ NA_character_
+)
+
+ecol$Abundance <- as.numeric(ecol$Abundance)
+
+# Distribution becomes a score, with 1 being widely distributed and 4 local
+ecol$Distribution <- dplyr::case_when(
+  ecol$Distribution..NatureSpot.UK.status. %in% "Widespread" ~ "1",
+  ecol$Distribution..NatureSpot.UK.status. %in% "Widespread but localised" ~ "2",
+  ecol$Distribution..NatureSpot.UK.status. %in% c("Local", "Restricted") ~ "3",
+  TRUE ~ NA_character_
+)
+
+ecol$Distribution <- as.numeric(ecol$Distribution)
+
+ecol %>% group_by(Distribution) %>% count()
+ecol %>% group_by(Larval.trophic.group) %>% count()
+
+# For ordinal categories
+cor.test(
+  as.numeric(ecol$Distribution),
+  as.numeric(ecol$Abundance),
+  method = "spearman"
+)
+
+# Plot correlation
+ggplot(ecol, aes(
+  x = as.numeric(Distribution),
+  y = as.numeric(Abundance)
+)) +
+  geom_jitter(stat = "identity", width = 0.1, height = 0.1) +
+  geom_smooth(method = "lm", se = TRUE)
+
+## =========================================================
+## Join life history traits and genetic diversity metrics
+## =========================================================
+# Add ecology table to main data frame
+diptera <- left_join(diptera, ecol, by = "Species")
+head(diptera)
+
+## Create new habitat-use variable
+diptera <- diptera %>%
+  mutate(
+    Habitat.use = if_else(
+      grepl(",", Habitats),
+      "Multiple habitats",
+      "Habitat specialist"
+    )
+  )
+
+diptera %>% group_by(Habitat.use) %>% count()
+diptera$Habitat.use <- as.factor(diptera$Habitat.use)
+
+## ---------------------------------------------------------
+## Initial metric plots
+## ---------------------------------------------------------
+
+# Add families to coverage dataframe
+cov_wide$superfamily <- diptera$superfamily[match(cov_wide$species, diptera$Species)]
+
+## Genome length by superfamily
+p1 <- ggplot(diptera, aes(
+  y = reorder(superfamily, TotalLength, median, na.rm = TRUE),
+  x = TotalLength / 1000000
+)) +
+  geom_boxplot(fill = "gray90", color = "gray30") +
+  geom_jitter(height = 0.1, alpha = 0.6, color = "blue") +
+  labs(y = "Superfamily",
+       x = "Genome length (Mb)") +
+  theme_classic() +
+  theme(
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 11, color = "black"),
+    legend.text = element_text(size = 11),
+    legend.title = element_text(size = 12),
+    axis.line = element_line(color = "black"),
+    plot.margin = margin(b = 20, unit = "pt")
+  ) +
+  guides(color = guide_legend(ncol = 2))
+
+## Coverage by superfamily
+p2 <- ggplot(diptera, aes(
+  y = reorder(superfamily, TotalLength, median, na.rm = TRUE),
+  x = avg_coverage
+)) +
+  geom_boxplot(fill = "gray90", color = "gray30") +
+  geom_jitter(height = 0.1, alpha = 0.6, color = "blue") +
+  labs(x = "Average coverage") +
+  theme_classic() +
+  theme(
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 11, color = "black"),
+    legend.text = element_text(size = 11),
+    legend.title = element_text(size = 12),
+    axis.text.y = element_blank(),
+    axis.title.y = element_blank(),
+    axis.line = element_line(color = "black"),
+    plot.margin = margin(b = 20, unit = "pt")
+  ) +
+  guides(color = guide_legend(ncol = 2))
+
+p2
+
+## Heterozygosity by superfamily
+p <- ggplot(diptera, aes(
+  x = reorder(superfamily, Avg_heterozygosity, median, na.rm = TRUE),
+  y = Avg_heterozygosity
+)) +
+  geom_boxplot(fill = "gray90", color = "gray30") +
+  geom_jitter(width = 0.2, alpha = 0.6, color = "blue") +
+  labs(title = "Heterozygosity by superfamily",
+       x = "Superfamily",
+       y = "Average heterozygosity") +
+  theme_classic() +
+  theme(
+    axis.title = element_text(size = 14),
+    axis.text = element_text(size = 12, color = "black"),
+    legend.text = element_text(size = 11),
+    legend.title = element_text(size = 12),
+    panel.background = element_rect(fill = "transparent", color = NA),
+    plot.background  = element_rect(fill = "transparent", color = NA),
+    legend.background = element_rect(fill = "transparent", color = NA),
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    axis.line = element_line(color = "black")
+  ) +
+  guides(color = guide_legend(ncol = 2))
+
+p
+
+## FROH by superfamily
+p <- ggplot(diptera, aes(
+  x = reorder(superfamily, FROH, median, na.rm = TRUE),
+  y = FROH
+)) +
+  geom_boxplot(fill = "gray90", color = "gray30") +
+  geom_jitter(width = 0.2, alpha = 0.6, color = "blue") +
+  labs(title = "FROH by superfamily",
+       x = "superfamily",
+       y = expression(italic(F)[ROH])) +
+  theme_classic() +
+  theme(
+    axis.title = element_text(size = 14),
+    axis.text = element_text(size = 12, color = "black"),
+    legend.text = element_text(size = 11),
+    legend.title = element_text(size = 12),
+    panel.background = element_rect(fill = "transparent", color = NA),
+    plot.background  = element_rect(fill = "transparent", color = NA),
+    legend.background = element_rect(fill = "transparent", color = NA),
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    axis.line = element_line(color = "black")
+  ) +
+  guides(color = guide_legend(ncol = 2))
+
+p
+
+diptera %>%
+  group_by(superfamily) %>%
+  summarise(
+    mean_value = mean(Avg_heterozygosity, na.rm = TRUE),
+    sd_value   = sd(Avg_heterozygosity, na.rm = TRUE),
+    n          = n()
+  )
+
+## ---------------------------------------------------------
+## Trait plots
+## ---------------------------------------------------------
+head(diptera)
+diptera$Parasite.Parasitoid <- as.factor(diptera$Parasite.Parasitoid)
+
+ggplot(diptera, aes(x = Parasite.Parasitoid, y = Avg_heterozygosity)) +
+  geom_boxplot(outlier.shape = NA, fill = "lightgray", color = "black") +
+  geom_jitter(width = 0.15, size = 2, alpha = 0.7, color = "darkred") +
+  theme_bw(base_size = 14) +
+  labs(
+    x = "Parasite/Parasitoid status",
+    y = "Average Heterozygosity"
+  )
+
+head(diptera)
+diptera$Larval.trophic.group <- as.factor(diptera$Larval.trophic.group)
+
+ggplot(diptera, aes(x = Larval.trophic.group, y = Avg_heterozygosity)) +
+  geom_boxplot(fill = "lightgray", color = "black") +
+  geom_jitter(width = 0.15, size = 2, alpha = 0.7, color = "darkred") +
+  theme_bw(base_size = 14) +
+  labs(
+    x = "Trophic group",
+    y = "Average Heterozygosity"
+  )
+
+ggplot(diptera, aes(x = as.factor(Abundance), y = Avg_heterozygosity)) +
+  geom_boxplot(outlier.shape = NA, fill = "lightgray", color = "black") +
+  geom_jitter(width = 0.15, size = 2, alpha = 0.7, color = "darkred") +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.x = element_text(angle = 25, hjust = 1)
+  ) +
+  labs(
+    x = "Abundance",
+    y = "Average Heterozygosity"
+  )
+
+ggplot(diptera, aes(x = Body.size, y = Avg_heterozygosity)) +
+  geom_boxplot(outlier.shape = NA, fill = "lightgray", color = "black") +
+  geom_jitter(width = 0.15, size = 2, alpha = 0.7, color = "darkred") +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.x = element_text(angle = 25, hjust = 1)
+  ) +
+  labs(
+    x = "Body size",
+    y = "Average Heterozygosity"
+  )
+
+ggplot(diptera, aes(x = Habitat.use, y = Avg_heterozygosity)) +
+  geom_boxplot(outlier.shape = NA, fill = "lightgray", color = "black") +
+  geom_jitter(width = 0.15, size = 2, alpha = 0.7, color = "darkred") +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.x = element_text(angle = 25, hjust = 1)
+  ) +
+  labs(
+    x = "Habitat use",
+    y = "Average Heterozygosity"
+  )
+
+specialists <- subset(diptera, diptera$Habitat.use == "Habitat specialist")
+hist(specialists$FROH, breaks = 10)
+
+## =========================================================
+## FROH and ecological traits
+## =========================================================
+p1 <- ggplot(diptera, aes(x = Larval.trophic.group, y = FROH)) +
+  geom_boxplot(outlier.shape = NA, fill = "lightgray", color = "black") +
+  geom_jitter(width = 0.15, size = 2, alpha = 0.7, color = "blue") +
+  theme_bw(base_size = 14) +
+  labs(
+    x = "Trophic group",
+    y = expression(italic(F)[ROH])
+  ) +
+  theme_classic() +
+  theme(
+    axis.title = element_text(size = 16),
+    axis.text = element_text(size = 12, color = "black"),
+    axis.text.x = element_text(angle = 45, vjust = 0.7),
+    legend.text = element_text(size = 11),
+    legend.title = element_text(size = 12),
+    panel.background = element_rect(fill = "transparent", color = NA),
+    plot.background  = element_rect(fill = "transparent", color = NA),
+    legend.background = element_rect(fill = "transparent", color = NA),
+    axis.line = element_line(color = "black")
+  ) +
+  guides(color = guide_legend(ncol = 2))
+
+p1
+
+library(dplyr)
+
+diptera_renamed <- diptera
+
+diptera_renamed$Abundance <- factor(
+  diptera$Abundance,
+  levels = c(1, 2, 3, 4),   # original order
+  labels = c("Common", "Frequent", "Uncommon", "Scarce"),
+  ordered = TRUE
+)
+
+p2 <- ggplot(diptera_renamed, aes(x = as.factor(Abundance), y = FROH)) +
+  geom_boxplot(outlier.shape = NA, fill = "lightgray", color = "black") +
+  geom_jitter(width = 0.15, size = 2, alpha = 0.7, color = "blue") +
+  theme_bw(base_size = 14) +
+  labs(
+    x = "",
+    y = expression(italic(F)[ROH])
+  ) +
+  theme_classic() +
+  theme(
+    axis.title = element_text(size = 16),
+    axis.text = element_text(size = 12, color = "black"),
+    axis.text.x = element_text(angle = 25, vjust = 0.7),
+    legend.text = element_text(size = 11),
+    legend.title = element_text(size = 12),
+    axis.line = element_line(color = "black")
+  ) +
+  guides(color = guide_legend(ncol = 2))
+
+p2
+
+diptera_renamed$Distribution <- factor(
+  diptera$Distribution,
+  levels = c(1, 2, 3),   # original order
+  labels = c("Widespread", "Restricted", "Local"),
+  ordered = TRUE
+)
+
+p3 <- ggplot(diptera_renamed, aes(x = as.factor(Distribution), y = Avg_heterozygosity)) +
+  geom_boxplot(outlier.shape = NA, fill = "lightgray", color = "black") +
+  geom_jitter(width = 0.15, size = 2, alpha = 0.7, color = "blue") +
+  theme_bw(base_size = 14) +
+  labs(
+    x = "Distribution",
+    y = expression(italic(F)[ROH])
+  ) +
+  theme_classic() +
+  theme(
+    axis.title = element_text(size = 16),
+    axis.text = element_text(size = 12, color = "black"),
+    axis.text.x = element_text(angle = 0, vjust = 0),
+    legend.text = element_text(size = 11),
+    legend.title = element_text(size = 12),
+    axis.line = element_line(color = "black")
+  ) +
+  guides(color = guide_legend(ncol = 2))
+
+p3
+
+# PARASITISM and genetic diversity
+ggplot(diptera, aes(x = Parasite.Parasitoid, y = Avg_heterozygosity)) +
+  geom_boxplot(outlier.shape = NA, fill = "lightgray", color = "black") +
+  geom_jitter(width = 0.15, size = 2, alpha = 0.7, color = "darkred") +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.x = element_text(angle = 25, hjust = 1)
+  ) +
+  labs(
+    x = "Parasite/Parasitoid status",
+    y = "FROH"
+  )
+
+ggplot(diptera, aes(x = Body.size, y = FROH)) +
+  geom_boxplot(outlier.shape = NA, fill = "lightgray", color = "black") +
+  geom_jitter(width = 0.15, size = 2, alpha = 0.7, color = "darkred") +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.x = element_text(angle = 25, hjust = 1)
+  ) +
+  labs(
+    x = "Body size",
+    y = "FROH"
+  )
+
+p3 <- ggplot(diptera, aes(x = as.factor(Habitat.use), y = FROH)) +
+  geom_boxplot(outlier.shape = NA, fill = "lightgray", color = "black") +
+  geom_jitter(width = 0.15, size = 2, alpha = 0.7, color = "blue") +
+  theme_bw(base_size = 14) +
+  theme(
+    axis.text.x = element_text(angle = 0, hjust = 0)
+  ) +
+  labs(
+    x = "",
+    y = expression(italic(F)[ROH])
+  ) +
+  theme_classic() +
+  theme(
+    axis.title = element_text(size = 13),
+    axis.text = element_text(size = 11, color = "black"),
+    axis.text.x = element_text(angle = 30, vjust = 0.6),
+    legend.text = element_text(size = 11),
+    legend.title = element_text(size = 12),
+    axis.line = element_line(color = "black")
+  ) +
+  guides(color = guide_legend(ncol = 2))
+
+p3
+
+# p4 <- grid.arrange(p1, p2, p3, ncol = 3)
+
+# ggsave("life history vs FROH.png", p4,
+#        bg = "transparent",
+#        width = 10, height = 4, dpi = 300)
+
+# write.csv(diptera, "diptera_final_table.csv")
+
+## =========================================================
+## Phylogeny and PGLS
+## =========================================================
+# prepare data for PGLS
+library(caper)
+library(ape)
+library(nlme)
+library(stringr)
+
+setwd("C:/Users/USER/OneDrive - CACTUS/Documents/OneDrive/NERC DTP/First year/2.Genetic diversity analysis/Syrphidae/Trees/")
+
+# Newick tree of all Diptera from Mulhair et al.
+dip.tree <- read.tree("dat100_supermatrix_LGG4I.treefile")
+
+head(dip.tree)
+dip.tree$edge.length
+plot(dip.tree)
+
+# Create a shorthand taxon code matching tree tip labels
+diptera <- diptera %>%
+  mutate(
+    genus = word(Species, 1, sep = "_"),
+    species = word(Species, 2, sep = "_"),
+    name_code = paste0(
+      str_to_title(substr(genus, 1, 3)),
+      str_to_title(substr(species, 1, 4))
+    )
+  ) %>%
+  dplyr::select(-genus, -species)
+
+head(diptera)
+
+tips <- dip.tree$tip.label
+data_sp <- unique(diptera$name_code)
+
+length(data_sp)
+length(tips)
+
+# Reorder rows to match tree tip order
+traits_for_pgls <- diptera[match(tips, diptera$name_code), ]
+dim(traits_for_pgls)
+
+formula <- as.formula("FROH ~ Distribution + Larval.trophic.group + Body.size + Habitat.use")
+# formula <- as.formula("FROH ~ Abundance + Larval.trophic.group + Body.size + Habitat.use")
+
+vars <- all.vars(formula)
+vars
+vars_needed <- all.vars(formula)
+
+traits_for_pgls <- traits_for_pgls[complete.cases(traits_for_pgls[, vars]), ]
+traits_for_pgls$name_code <- as.factor(traits_for_pgls$name_code)
+head(traits_for_pgls)
+
+tree <- drop.tip(dip.tree, setdiff(dip.tree$tip.label, traits_for_pgls$name_code))
+length(tree$tip.label)
+
+# Fit PGLS with Pagel's lambda estimated
+cor_pagel <- corPagel(value = 0.5, phy = tree, fixed = FALSE, form = ~name_code)
+
+cor_pagel
+summary(cor_pagel)
+
+pgls_model <- gls(
+  formula,
+  data = traits_for_pgls,
+  correlation = cor_pagel,
+  method = "ML"
+)
+
+summary(pgls_model)
+plot(pgls_model)
+
+## ---------------------------------------------------------
+## PGLS for genome-wide heterozygosity
+## ---------------------------------------------------------
+formula <- as.formula("Avg_heterozygosity ~ Abundance + Larval.trophic.group + Body.size + Habitat.use")
+
+vars <- all.vars(formula)
+vars
+
+traits_for_pgls <- traits_for_pgls[complete.cases(traits_for_pgls[, vars]), ]
+traits_for_pgls$name_code <- as.factor(traits_for_pgls$name_code)
+head(traits_for_pgls)
+
+tree <- drop.tip(dip.tree, setdiff(dip.tree$tip.label, traits_for_pgls$name_code))
+
+cor_pagel <- corPagel(value = 0.5, phy = tree, fixed = FALSE, form = ~name_code)
+
+cor_pagel
+summary(cor_pagel)
+
+pgls_model <- gls(
+  formula,
+  data = traits_for_pgls,
+  correlation = cor_pagel,
+  method = "ML"
+)
+
+summary(pgls_model)
+plot(pgls_model)
+
+# phylogenetic model
+# mod2 <- pgls(Precentage.HGT ~ percent.surv, data = diptera.data, lambda = 'ML')
+# summary(mod2)
+
+## ---------------------------------------------------------
+## Plot PGLS coefficients
+## ---------------------------------------------------------
+# Extract the estimated Pagel's lambda
+lambda_est <- coef(pgls_model$modelStruct$corStruct, unconstrained = FALSE)
+lambda_est
+
+library(phytools)
+
+# Extract estimates and standard errors
+coefs <- coef(pgls_model)
+se <- sqrt(diag(vcov(pgls_model)))
+
+# Build a data frame for plotting
+n <- nrow(traits_for_pgls)
+p <- length(coefs)
+df_t <- n - p
+tcrit <- qt(0.975, df = df_t)
+
+coef_df <- data.frame(
+  term = names(coefs),
+  estimate = as.numeric(coefs),
+  se = as.numeric(se),
+  stringsAsFactors = FALSE
+)
+
+coef_df$lower <- coef_df$estimate - tcrit * coef_df$se
+coef_df$upper <- coef_df$estimate + tcrit * coef_df$se
+coef_df
+
+# Remove intercept if you only want predictors
+coef_df_plot <- subset(coef_df, term != "(Intercept)")
+
+# Reorder for plotting
+coef_df_plot$term <- factor(coef_df_plot$term, levels = rev(coef_df_plot$term))
+
+# Rename terms
+coef_df_plot <- coef_df_plot %>%
+  mutate(
+    term = recode(
+      term,
+      "Larval.trophic.groupHerbivory"  = "Trophic group - Herbivore",
+      "Larval.trophic.groupParasitism" = "Trophic group - Parasite",
+      "Larval.trophic.groupPredation"  = "Trophic group - Predator",
+      "Body.sizeMedium"                = "Body size - Medium",
+      "Body.sizeSmall"                 = "Body size - Small",
+      "Habitat.useMultiple habitats"   = "Multiple habitats"
+    )
+  )
+
+# Plot
+p <- ggplot(coef_df_plot, aes(x = term, y = estimate)) +
+  geom_point(size = 2) +
+  geom_errorbar(aes(ymin = lower, ymax = upper), width = 0.2) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  coord_flip() +
+  labs(x = "", y = "PGLS coefficient (95% CI)") +
+  theme_minimal(base_size = 14) +
+  theme(
+    title = element_text(size = 12),
+    aixs.title = element_text(size = 12),
+    axis.line = element_line(color = "black")
+  ) +
+  guides(color = guide_legend(ncol = 2))
+
+p
+
+## ---------------------------------------------------------
+## Residuals and fitted values from PGLS
+## ---------------------------------------------------------
+getwd()
+
+# Residuals named by species
+resids <- residuals(pgls_model)
+names(resids) <- traits_for_pgls$name_code
+
+# Ensure data is ordered to tree tip labels
+traits_for_pgls <- traits_for_pgls[match(tree$tip.label, traits_for_pgls$name_code), , drop = FALSE]
+
+# Re-extract residuals after ordering
+resids <- residuals(pgls_model)
+names(resids) <- traits_for_pgls$name_code
+
+sp_resid <- names(resids)
+
+names(resids)
+head(traits_for_pgls)
+
+# Prune tree to species used in the model
+tree_pruned_for_plot <- drop.tip(tree, setdiff(tree$tip.label, sp_resid))
+
+# Numeric vector ordered by pruned tree tip order
+vals_pruned <- setNames(as.numeric(resids[tree_pruned_for_plot$tip.label]),
+                        tree_pruned_for_plot$tip.label)
+
+library(phytools)
+library(ape)
+
+# Plot residuals on the tree
+cm <- contMap(tree_pruned_for_plot, vals_pruned, plot = FALSE)
+plot(cm, legend = TRUE, fsize = 0.8, main = "Residuals (pruned tree, model species only)")
+
+####### Plot fitted values
+fitted_vals <- fitted(pgls_model)
+names(fitted_vals) <- traits_for_pgls$name_code
+
+sp <- names(fitted_vals)
+tp <- drop.tip(tree, setdiff(tree$tip.label, sp))
+
+cm_fitted <- contMap(tp, setNames(as.numeric(fitted_vals[tp$tip.label]), tp$tip.label), plot = FALSE)
+cm_fitted$legend$title <- "Fitted FROH"
+plot(cm_fitted, legend = TRUE, fsize = 0.8, main = "Model fitted values (FROH)")
+
+# Reverse colours
+cm_fitted <- setMap(cm_fitted, rev(cm_fitted$cols))
+plot(cm_fitted, legend = TRUE, fsize = 0.8, main = "Model fitted values (FROH, inverted colours)")
+
+## ---------------------------------------------------------
+## Plot FROH across the phylogeny
+## ---------------------------------------------------------
+library(viridisLite)
+
+# Named vectors / mapping
+frohs <- setNames(as.numeric(traits_for_pgls$FROH), traits_for_pgls$name_code)
+label_map <- setNames(as.character(traits_for_pgls$Species), traits_for_pgls$name_code)
+
+# Prune tree to species with FROH and relabel tips to full species names
+tree_pruned <- drop.tip(tree, setdiff(tree$tip.label, names(frohs)))
+tree_pruned$tip.label <- label_map[tree_pruned$tip.label]
+
+# Ladderize so early-branching lineages are at the top
+tree_pruned_lad <- ladderize(tree_pruned, right = TRUE)
+
+Nnode(tree_pruned)
+tree_pruned$tip.label
+
+# Ordered numeric vector of FROH named by species
+vals <- setNames(as.numeric(frohs[names(label_map)[match(tree_pruned_lad$tip.label, label_map)]]),
+                 tree_pruned_lad$tip.label)
+
+# Build contMap with custom colours
+cm <- contMap(tree_pruned_lad, vals, plot = FALSE)
+cm <- setMap(cm, colors = c("white", "blue", "red"))
+cm$legend$title <- "FROH"
+
+# Show on screen
+par(bg = NA)
+plot(cm, legend = TRUE, fsize = 0.8, main = "FROH across Diptera")
+
+# Save transparent PNG
+setwd("C:/Users/USER/OneDrive - CACTUS/Documents/OneDrive/NERC DTP/First year/2.Genetic diversity analysis/Syrphidae/")
+png("FROH_tree.png", width = 1500, height = 4000, res = 300, bg = "transparent")
+plot(cm, legend = TRUE, fsize = 0.8)
+dev.off()
+
+## ---------------------------------------------------------
+## Threshold-based subsets
+## ---------------------------------------------------------
+### IUCN and high inbreeding thresholds
+inbred <- subset(diptera, diptera$FROH > 0.2)  # 26 species
+
+# Deleterious mutation effect size
+1 * rlnorm(1, 9.678571428571428e-07, 3.36)
+
+### Syrphid analysis of demographic trends
+syrphids <- subset(diptera, diptera$superfamily == "Syrphoidea")
+head(syrphids)
+
+syrphids$Population.trend..hoverfly.uk. <- as.factor(syrphids$Population.trend..hoverfly.uk.)
+
+boxplot(syrphids$FROH ~ syrphids$Population.trend..hoverfly.uk.)
+dev.off()
+
+## ---------------------------------------------------------
+## PGLS within Syrphoidea
+## ---------------------------------------------------------
+# Test correlation with ecological variables
+
+dip.tree <- read.tree("dat100_supermatrix_LGG4I.treefile")
+head(dip.tree)
+
+dip.tree$edge.length
+plot(dip.tree)
+
+tips <- dip.tree$tip.label
+data_sp <- unique(syrphids$name_code)
+
+head(data_sp)
+head(tips)
+
+setdiff(tips, syrphids$name_code)
+
+syrphids$name_code
+
+common <- intersect(tips, syrphids$name_code)
+traits_for_pgls <- syrphids[match(common, syrphids$name_code), ]  # reorder rows to match tree tip order
+head(traits_for_pgls)
+
+formula <- as.formula("FROH ~ Abundance + Larval.trophic.group + Body.size + Habitat.use")
+
+vars <- all.vars(formula)
+vars
+vars_needed <- all.vars(formula)
+
+traits_for_pgls <- traits_for_pgls[complete.cases(traits_for_pgls[, vars]), ]
+traits_for_pgls$name_code <- as.factor(traits_for_pgls$name_code)
+head(traits_for_pgls)
+
+tree <- drop.tip(dip.tree, setdiff(dip.tree$tip.label, traits_for_pgls$name_code))
+
+cor_pagel <- corPagel(value = 0.5, phy = tree, fixed = FALSE, form = ~name_code)
+
+cor_pagel
+summary(cor_pagel)
+
+pgls_model <- gls(
+  formula,
+  data = traits_for_pgls,
+  correlation = cor_pagel,
+  method = "ML"
+)
+
+summary(pgls_model)  # Abundance is significant
+plot(pgls_model)
+
+boxplot(FROH ~ Abundance, data = syrphids)
+
+## ---------------------------------------------------------
+## Candidate species lists
+## ---------------------------------------------------------
+inbred <- subset(diptera, diptera$FROH > 0.2 & diptera$ROH_large_length_ratio > 0.15)
+dim(inbred)
+
+declining <- subset(diptera, diptera$ROH_large_ratio > 0.08 & diptera$ROH_large_length_ratio > 0.15)
+
+declining <- declining[order(-declining$ROH_large_ratio), ]
+dim(declining)
+declining
+head(declining)
+
+write.csv(inbred, "species_at_risk.csv")
