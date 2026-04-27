@@ -1,0 +1,100 @@
+// Varying speed of decline
+// Example:
+// slim -d DECLINE_LEN=50 -d POST_DECLINE=15 ModelA.slim
+
+initialize() {
+    initializeTreeSeq();
+
+    // ---- USER-CONTROLLED PARAMETERS ----
+    if (!exists("DECLINE_LEN"))
+        defineConstant("DECLINE_LEN", 50);
+
+    if (!exists("SIM_END"))
+        defineConstant("SIM_END", 100000);
+
+    if (!exists("POST_DECLINE"))
+        defineConstant("POST_DECLINE", 15);   // generations after decline
+
+    defineConstant("N", 1000);
+    defineConstant("FINAL_N", 150);
+
+    defineConstant("CHROM_LEN", 10000000);
+    defineConstant("mu", 3e-8);
+    defineConstant("r_high", 2e-7);
+    defineConstant("r_cent_low", 5e-10);
+
+    // ---- Derived timing constants ----
+    defineConstant("DECLINE_END", SIM_END - POST_DECLINE);
+    defineConstant("DECLINE_START", DECLINE_END - DECLINE_LEN + 1);
+
+    writeFile("ModelA_decline" + DECLINE_LEN + ".tsv",
+              "tick\tmean_FROH\n");
+
+    // ---- Mutation types ----
+    initializeMutationType("m2", 0.5, "f", -0.005);
+    initializeGenomicElementType("g1", m2, 1.0);
+    initializeGenomicElement(g1, 0, CHROM_LEN - 1);
+
+    // Recombination landscape
+    rates = c(r_high, r_cent_low, r_high);
+    ends  = c(4500000 - 1, 5000000 - 1, CHROM_LEN - 1);
+    initializeRecombinationRate(rates, ends);
+
+    initializeMutationRate(mu);
+}
+
+1 early() {
+    sim.addSubpop("p1", N);
+}
+
+1:10000 late() {
+    if (sim.cycle % 2000 == 0) {
+        catn("Burnin generation: " + sim.cycle);
+        heterozygosity = calcHeterozygosity(p1.haplosomes);
+        catn(sim.cycle + " Mean heterozygosity = " + heterozygosity);
+    }
+}
+
+10000:(DECLINE_START - 1) late() {
+    if (sim.cycle % 10000 == 0) {
+        heterozygosity = calcHeterozygosity(p1.haplosomes);
+        catn(sim.cycle + " Mean heterozygosity = " + heterozygosity);
+    }
+}
+
+// ---- Variable-speed decline ----
+DECLINE_START:DECLINE_END early() {
+
+    t = (sim.cycle - DECLINE_START) / (DECLINE_END - DECLINE_START);
+
+    newSize = asInteger(N + t * (FINAL_N - N));
+    p1.setSubpopulationSize(newSize);
+}
+
+// ---- Constant size after decline (POST_DECLINE gens) ----
+(DECLINE_END + 1):SIM_END early() {
+    p1.setSubpopulationSize(FINAL_N);
+}
+
+// ---- Logging during decline and post-decline ----
+DECLINE_START:SIM_END late() {
+
+    catn("Gen " + sim.cycle + " N = " + p1.individualCount);
+
+    mean_FROH = calcMeanFroh(p1.individuals);
+    line = community.tick + "\t" + mean_FROH + "\n";
+
+    writeFile("ModelA_decline" + DECLINE_LEN + ".tsv",
+              line, append=T);
+}
+
+// ---- End simulation ----
+SIM_END late() {
+
+    sim.treeSeqOutput("ModelA_decline" + DECLINE_LEN + ".trees");
+
+    heterozygosity = calcHeterozygosity(p1.haplosomes);
+    catn("End mean heterozygosity = " + heterozygosity);
+
+    sim.simulationFinished();
+}
