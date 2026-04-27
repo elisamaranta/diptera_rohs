@@ -9,4 +9,4 @@ diptera_variant_calling.sh - Variant calling pipeline from raw read files and re
 
 roh_finder.py - ROH analysis script.
 
-roh_finder.py - ROH analysis script for multiple individual VCFs (as in SLiM simulation outputs).
+roh_finder_multi.py - ROH analysis script for multiple individual VCFs (as in SLiM simulation outputs).
