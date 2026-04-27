@@ -9,7 +9,7 @@ diptera_variant_calling.sh - Variant calling pipeline from raw read files and re
 
 roh_finder.py - Python script which produces list of ROHs from a heterozygosity summary file. This summary file divides the genome into windows of a given size (e.g. 10 kb) and summarises the callable sites (cov_sites) and heterozygous sites (het_sites) across windows.
 
-## Example input file
+### Example input file
 
 | chrom       | start | end   | cov_sites | het_sites | het_per_site |
 |------------|------:|------:|----------:|----------:|-------------:|
