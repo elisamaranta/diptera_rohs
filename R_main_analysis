@@ -251,7 +251,6 @@ ggplot(data = roh_sizes_long, aes(y = Species, x = Ratio, fill = SizeCategory)) 
 ## =========================================================
 ## Life history traits
 ## =========================================================
-setwd("C:/Users/USER/OneDrive - CACTUS/Documents/OneDrive/NERC DTP/First year/2.Genetic diversity analysis/Syrphidae/")
 
 ecol <- read.csv("Species_life_history.csv", fileEncoding = "UTF-8-BOM")
 
@@ -656,8 +655,6 @@ library(ape)
 library(nlme)
 library(stringr)
 
-setwd("C:/Users/USER/OneDrive - CACTUS/Documents/OneDrive/NERC DTP/First year/2.Genetic diversity analysis/Syrphidae/Trees/")
-
 # Newick tree of all Diptera from Mulhair et al.
 dip.tree <- read.tree("dat100_supermatrix_LGG4I.treefile")
 
@@ -902,27 +899,9 @@ par(bg = NA)
 plot(cm, legend = TRUE, fsize = 0.8, main = "FROH across Diptera")
 
 # Save transparent PNG
-setwd("C:/Users/USER/OneDrive - CACTUS/Documents/OneDrive/NERC DTP/First year/2.Genetic diversity analysis/Syrphidae/")
+
 png("FROH_tree.png", width = 1500, height = 4000, res = 300, bg = "transparent")
 plot(cm, legend = TRUE, fsize = 0.8)
-dev.off()
-
-## ---------------------------------------------------------
-## Threshold-based subsets
-## ---------------------------------------------------------
-### IUCN and high inbreeding thresholds
-inbred <- subset(diptera, diptera$FROH > 0.2)  # 26 species
-
-# Deleterious mutation effect size
-1 * rlnorm(1, 9.678571428571428e-07, 3.36)
-
-### Syrphid analysis of demographic trends
-syrphids <- subset(diptera, diptera$superfamily == "Syrphoidea")
-head(syrphids)
-
-syrphids$Population.trend..hoverfly.uk. <- as.factor(syrphids$Population.trend..hoverfly.uk.)
-
-boxplot(syrphids$FROH ~ syrphids$Population.trend..hoverfly.uk.)
 dev.off()
 
 ## ---------------------------------------------------------
