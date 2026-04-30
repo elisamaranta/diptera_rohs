@@ -5,7 +5,6 @@ set -euo pipefail
 set -x 
 
 # Set paths
-DATA=/data/zool-barralab/magd6217
 SPECIES_LIST=$DATA/diptera/diptera_species_assembly_nohead.tsv
 PACBIO_ID_DIR=$DATA/diptera/pacbio_reads/pacbio_ids
 OUTDIR=$DATA/diptera/results
@@ -17,7 +16,6 @@ DEEPVARIANT_VERSION="1.9.0"
 # Activate conda env
 module load Anaconda3
 source $(conda info --base)/etc/profile.d/conda.sh
-conda activate /data/zool-barralab/magd6217/diptera_pipeline
 
 # Load necessary modules
 module load SAMtools/1.16.1-GCC-11.3.0
@@ -272,7 +270,6 @@ echo "Deepvariant job finished"
 EOT
     fi    
 
-    conda activate /data/zool-barralab/magd6217/diptera_pipeline
     module load BCFtools/1.14-GCC-11.2.0
 
     # Step 7: filter out sex chromosomes from vcf
