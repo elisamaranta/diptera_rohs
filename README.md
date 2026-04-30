@@ -1,5 +1,7 @@
 # diptera_rohs
-Supplementary code from the manuscript "Assessing signatures of inbreeding and population decline among British flies using reference genomes"
+Supplementary code and data from the manuscript "Assessing signatures of inbreeding and population decline among British flies using reference genomes"
+
+Code description:
 
 R_main_analysis.R - Analysis of ROH and Average Heterozygosity values along ecological and phylogenetic data across flies.
 
