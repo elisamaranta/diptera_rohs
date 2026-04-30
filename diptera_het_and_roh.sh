@@ -44,14 +44,12 @@ set -euo pipefail
 set -x
 
 # Adjust these paths for your system
-DATA=/data/zool-barralab/magd6217
 SPECIES_LIST=$DATA/diptera/diptera_species_assembly_joined.tsv
 OUTDIR=$DATA/diptera/results
 
 # Activate conda env
 module load Anaconda3
 source $(conda info --base)/etc/profile.d/conda.sh
-conda activate /data/zool-barralab/magd6217/diptera_pipeline
 
 # Load necessary modules and scripts
 module load SAMtools/1.16.1-GCC-11.3.0
