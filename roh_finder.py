@@ -31,16 +31,32 @@ def genome_avg_het(df):
 
 
 def classify_windows(df, genome_avg, min_cov_sites, window_size, het_fraction):
-    """Flag each bin as inside/outside ROH based on its window's mean het."""
+    """
+    Sliding window approach:
+    - bins are 10 kb each
+    - window_size=20 means a 200 kb window
+    - the window slides by 1 bin at a time
+    - a bin is marked inside_roh if the rolling mean het in its local window
+      is <= het_fraction * genome_avg
+    """
     df = df[df["cov_sites"] >= min_cov_sites].copy()
-    flags = []
-    for _, chrom_df in df.groupby("chrom", sort=False):
-        chrom_df = chrom_df.reset_index(drop=True)
-        for i in range(0, len(chrom_df), window_size):
-            window = chrom_df.iloc[i:i + window_size]
-            window_avg = window["het_per_site"].mean()
-            flags.extend([window_avg <= het_fraction * genome_avg] * len(window))
-    df["inside_roh"] = flags
+    df["inside_roh"] = False
+
+    for chrom, chrom_df in df.groupby("chrom", sort=False):
+        chrom_df = chrom_df.sort_values("start").copy()
+
+        # Rolling mean across consecutive bins
+        roll_mean = chrom_df["het_per_site"].rolling(
+            window=window_size,
+            min_periods=window_size,
+            center=True
+        ).mean()
+
+        inside = roll_mean <= het_fraction * genome_avg
+
+        # Write results back to the original dataframe
+        df.loc[chrom_df.index, "inside_roh"] = inside.fillna(False).to_numpy()
+
     return df
 
 
