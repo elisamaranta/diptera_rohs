@@ -1,5 +1,5 @@
 # diptera_rohs
-Supplementary code and data from the manuscript "Assessing signatures of inbreeding and population decline among British flies using reference genomes"
+Supplementary code and data from the manuscript "Assessing signatures of inbreeding among British flies using reference genomes"
 
 Code description:
 
